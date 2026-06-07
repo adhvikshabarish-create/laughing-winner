@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>俳句 — Haiku Composer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;1,300;1,400&family=Shippori+Mincho:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ink: #1a1714;
+      --paper: #f4efe6;
+      --warm: #e8dfc8;
+      --faint: #c8bfaa;
+      --muted: #8a8070;
+      --accent: #7a4f3a;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Crimson Pro', Georgia, serif;
+    }
+
+    /* Grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0.4;
+    }
+
+    .page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+      position: relative;
+    }
+
+    /* Corner marks */
+    .corner {
+      position: fixed;
+      width: 40px;
+      height: 40px;
+      opacity: 0.15;
+    }
+    .corner--tl { top: 2rem; left: 2rem; border-top: 1px solid var(--ink); border-left: 1px solid var(--ink); }
+    .corner--br { bottom: 2rem; right: 2rem; border-bottom: 1px solid var(--ink); border-right: 1px solid var(--ink); }
+
+    .wrap {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 2.5rem;
+    }
+
+    /* Header */
+    .header { text-align: center; }
+    .header__label {
+      font-size: 0.6rem;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.6rem;
+    }
+    .header__kanji {
+      font-family: 'Shippori Mincho', serif;
+      font-size: clamp(2.5rem, 6vw, 3.5rem);
+      color: var(--ink);
+      line-height: 1;
+      letter-spacing: 0.1em;
+    }
+
+    /* API key screen */
+    .key-screen {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .key-screen__step {
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+    }
+
+    .key-screen__step-num {
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .key-screen__step-title {
+      font-size: 0.95rem;
+      color: var(--ink);
+      font-weight: 400;
+      letter-spacing: 0.02em;
+    }
+
+    .key-screen__description {
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .key-screen__description a {
+      color: var(--accent);
+      text-decoration: none;
+      border-bottom: 1px solid currentColor;
+      font-weight: 500;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    .field label {
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .field input {
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--faint);
+      padding: 0.5rem 0;
+      font-family: 'Crimson Pro', Georgia, serif;
+      font-size: 0.95rem;
+      color: var(--ink);
+      width: 100%;
+      letter-spacing: 0.02em;
+    }
+    .field input:focus { outline: none; border-bottom-color: var(--ink); }
+    .field input::placeholder { color: var(--faint); font-style: italic; font-size: 0.9rem; }
+
+    .copy-hint {
+      font-size: 0.7rem;
+      color: var(--faint);
+      font-style: italic;
+      margin-top: -0.2rem;
+    }
+
+    /* Buttons */
+    .btn {
+      background: none;
+      border: 1px solid var(--muted);
+      color: var(--muted);
+      font-family: 'Crimson Pro', Georgia, serif;
+      font-size: 0.75rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      padding: 0.55rem 1.6rem;
+      cursor: pointer;
+      transition: background 0.25s, color 0.25s, border-color 0.25s;
+      align-self: flex-end;
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .btn:disabled { opacity: 0.35; cursor: default; }
+    .btn--active {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+
+    .btn--secondary {
+      align-self: flex-start;
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 0.75rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 0;
+      text-decoration: underline;
+    }
+    .btn--secondary:hover { color: var(--ink); }
+
+    /* Composer */
+    .composer { display: flex; flex-direction: column; gap: 1.5rem; }
+
+    .input-area {
+      border-bottom: 1px solid var(--faint);
+      padding-bottom: 0.6rem;
+      transition: border-color 0.2s;
+    }
+    .input-area:focus-within { border-bottom-color: var(--ink); }
+
+    textarea {
+      width: 100%;
+      background: transparent;
+      border: none;
+      resize: none;
+      font-family: 'Crimson Pro', Georgia, serif;
+      font-size: 1.15rem;
+      color: var(--ink);
+      line-height: 1.6;
+      letter-spacing: 0.02em;
+    }
+    textarea:focus { outline: none; }
+    textarea::placeholder { color: var(--faint); font-style: italic; }
+
+    .composer__actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .change-key {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--faint);
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: 'Crimson Pro', Georgia, serif;
+      transition: color 0.2s;
+    }
+    .change-key:hover { color: var(--muted); }
+
+    /* Haiku output */
+    .haiku {
+      border-left: 1.5px solid var(--warm);
+      padding-left: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .haiku__title {
+      font-size: 0.6rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--faint);
+      margin-bottom: 0.8rem;
+      opacity: 0;
+      animation: rise 0.7s ease-out 0.1s forwards;
+    }
+    .haiku__line {
+      font-family: 'Crimson Pro', Georgia, serif;
+      font-size: clamp(1.05rem, 2.5vw, 1.35rem);
+      color: var(--ink);
+      line-height: 2.1;
+      letter-spacing: 0.03em;
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    .haiku__line:nth-child(2) { animation: rise 0.8s ease-out 0.3s forwards; }
+    .haiku__line:nth-child(3) { animation: rise 0.8s ease-out 0.65s forwards; }
+    .haiku__line:nth-child(4) { animation: rise 0.8s ease-out 1.0s forwards; }
+
+    @keyframes rise {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Ink blots */
+    .blots {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .blot {
+      position: absolute;
+      border-radius: 50% 60% 40% 70% / 50% 40% 60% 50%;
+      filter: blur(3px);
+      mix-blend-mode: multiply;
+      opacity: 0;
+      transform: scale(0);
+      animation: bloom 2s ease-out forwards;
+    }
+    @keyframes bloom {
+      0%   { opacity: 0; transform: scale(0) rotate(-5deg); }
+      60%  { opacity: 1; transform: scale(1.05) rotate(2deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+
+    /* Loading dots */
+    .dots { display: flex; gap: 5px; padding: 0.3rem 0; }
+    .dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--muted);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    .dot:nth-child(2) { animation-delay: 0.2s; }
+    .dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes pulse { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+
+    .error {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .content { position: relative; z-index: 1; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 2.5rem; }
+  </style>
+</head>
+<body>
+  <div class="corner corner--tl"></div>
+  <div class="corner corner--br"></div>
+  <div class="blots" id="blots"></div>
+
+  <div class="page">
+    <div class="content">
+      <div class="header">
+        <div class="header__label">Haiku Composer</div>
+        <div class="header__kanji">俳句</div>
+      </div>
+
+      <!-- API Key Setup Screen -->
+      <div class="key-screen" id="keyScreen">
+        
+        <!-- Step 1 -->
+        <div class="key-screen__step">
+          <div class="key-screen__step-num">Step 1 of 2</div>
+          <div class="key-screen__step-title">Get a Free API Key</div>
+          <div class="key-screen__description">
+            This app uses Claude to compose haiku. You'll need a free Anthropic API key (your first $5/month is free).
+          </div>
+          <button class="btn--secondary" onclick="window.open('https://console.anthropic.com/api/keys', '_blank')">
+            Get Free API Key →
+          </button>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="key-screen__step">
+          <div class="key-screen__step-num">Step 2 of 2</div>
+          <div class="key-screen__step-title">Paste Your Key</div>
+          <div class="key-screen__description">
+            Your key stays in your browser only. It's never sent anywhere else — just used locally to call Claude.
+          </div>
+          <div class="field">
+            <label for="apiKeyInput">Anthropic API Key</label>
+            <input type="password" id="apiKeyInput" placeholder="sk-ant-..." autocomplete="off" />
+            <div class="copy-hint">Looks like: sk-ant-abc123xyz...</div>
+          </div>
+        </div>
+
+        <button class="btn" id="saveKeyBtn">Begin →</button>
+      </div>
+
+      <!-- Composer Screen -->
+      <div class="composer" id="composerScreen" style="display:none;">
+        <div class="input-area">
+          <textarea id="themeInput" rows="2" placeholder="a mood, a moment, a season…"></textarea>
+        </div>
+        <div class="composer__actions">
+          <button class="change-key" id="changeKeyBtn">change key</button>
+          <button class="btn" id="composeBtn" disabled>Compose</button>
+        </div>
+      </div>
+
+      <!-- Loading -->
+      <div class="dots" id="dots" style="display:none;">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      </div>
+
+      <!-- Haiku Output -->
+      <div class="haiku" id="haikuOut" style="display:none;"></div>
+
+      <!-- Error -->
+      <div class="error" id="errorOut" style="display:none;"></div>
+    </div>
+  </div>
+
+  <script>
+    const keyScreen     = document.getElementById('keyScreen');
+    const composerScreen= document.getElementById('composerScreen');
+    const apiKeyInput   = document.getElementById('apiKeyInput');
+    const saveKeyBtn    = document.getElementById('saveKeyBtn');
+    const changeKeyBtn  = document.getElementById('changeKeyBtn');
+    const themeInput    = document.getElementById('themeInput');
+    const composeBtn    = document.getElementById('composeBtn');
+    const dotsEl        = document.getElementById('dots');
+    const haikuOut      = document.getElementById('haikuOut');
+    const errorOut      = document.getElementById('errorOut');
+    const blotsEl       = document.getElementById('blots');
+
+    let apiKey = '';
+
+    const PALETTES = [
+      ['#b5c4b1cc','#8fa67ecc','#6b8f71cc'],
+      ['#c9b1bdcc','#9f7f8ecc','#7d5c6ecc'],
+      ['#a8c5dacc','#7aa5c0cc','#4a7fa0cc'],
+      ['#e8c99acc','#d4a96acc','#b88040cc'],
+      ['#c5b4e3cc','#9f8bc8cc','#7a5fa8cc'],
+      ['#b5d4cccc','#8ab5aacc','#5f9490cc'],
+    ];
+
+    function showComposer() {
+      keyScreen.style.display = 'none';
+      composerScreen.style.display = 'flex';
+    }
+
+    function showKeyScreen() {
+      composerScreen.style.display = 'none';
+      keyScreen.style.display = 'flex';
+      haikuOut.style.display = 'none';
+      errorOut.style.display = 'none';
+      blotsEl.innerHTML = '';
+    }
+
+    saveKeyBtn.addEventListener('click', () => {
+      const k = apiKeyInput.value.trim();
+      if (!k.startsWith('sk-')) { alert('Please enter a valid API key (starts with sk-ant-)'); return; }
+      apiKey = k;
+      showComposer();
+    });
+
+    apiKeyInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveKeyBtn.click(); });
+
+    changeKeyBtn.addEventListener('click', showKeyScreen);
+
+    themeInput.addEventListener('input', () => {
+      composeBtn.disabled = !themeInput.value.trim();
+    });
+
+    themeInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!composeBtn.disabled) composeBtn.click(); }
+    });
+
+    function spawnBlots(palette) {
+      blotsEl.innerHTML = '';
+      for (let i = 0; i < 6; i++) {
+        const el = document.createElement('div');
+        el.className = 'blot';
+        const size = 80 + Math.random() * 140;
+        el.style.cssText = `
+          left:${8 + Math.random()*84}%;
+          top:${8 + Math.random()*84}%;
+          width:${size}px; height:${size}px;
+          background:${palette[i % palette.length]};
+          animation-delay:${i * 0.12}s;
+        `;
+        blotsEl.appendChild(el);
+      }
+    }
+
+    composeBtn.addEventListener('click', async () => {
+      const theme = themeInput.value.trim();
+      if (!theme || !apiKey) return;
+
+      composeBtn.disabled = true;
+      composeBtn.classList.add('btn--active');
+      composeBtn.textContent = 'composing…';
+      haikuOut.style.display = 'none';
+      errorOut.style.display = 'none';
+      dotsEl.style.display = 'flex';
+
+      const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
+      spawnBlots(palette);
+
+      try {
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true',
+          },
+          body: JSON.stringify({
+            model: 'claude-haiku-4-5-20251001',
+            max_tokens: 256,
+            messages: [{
+              role: 'user',
+              content: `Write a haiku (5-7-5 syllables) about: "${theme}".
+
+YOUR ENTIRE RESPONSE MUST BE A SINGLE VALID JSON OBJECT. NO BACKTICKS. NO MARKDOWN. JUST JSON:
+{"line1":"...","line2":"...","line3":"...","title":"Short Title"}`
+            }]
+          })
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err?.error?.message || `API error: ${res.status}`);
+        }
+
+        const data = await res.json();
+        const raw = (data.content || []).map(c => c.text || '').join('').trim();
+        const match = raw.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error('Could not parse response');
+        const parsed = JSON.parse(match[0]);
+        if (!parsed.line1) throw new Error('Incomplete haiku');
+
+        dotsEl.style.display = 'none';
+        haikuOut.innerHTML = `
+          <div class="haiku__title">${parsed.title || ''}</div>
+          <div class="haiku__line">${parsed.line1}</div>
+          <div class="haiku__line">${parsed.line2}</div>
+          <div class="haiku__line">${parsed.line3}</div>
+        `;
+        haikuOut.style.display = 'flex';
+
+      } catch(e) {
+        dotsEl.style.display = 'none';
+        blotsEl.innerHTML = '';
+        errorOut.textContent = e.message;
+        errorOut.style.display = 'block';
+      } finally {
+        composeBtn.disabled = false;
+        composeBtn.classList.remove('btn--active');
+        composeBtn.textContent = 'Compose';
+      }
+    });
+  </script>
+</body>
+</html>
